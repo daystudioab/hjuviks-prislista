@@ -28,7 +28,8 @@
 	function updateRow($row) {
 		var raw = $row.find('.hjp-pris').val();
 		var ex = parseFloat(String(raw).replace(',', '.'));
-		$row.find('.hjp-inkl').text(raw === '' || isNaN(ex) ? '' : formatKr(ex * (1 + moms() / 100)));
+		var momsfri = $row.find('.hjp-momsfri').prop('checked');
+		$row.find('.hjp-inkl').text(raw === '' || isNaN(ex) ? '' : formatKr(ex * (momsfri ? 1 : 1 + moms() / 100)));
 	}
 
 	function updateAll() {
@@ -68,7 +69,7 @@
 	});
 	makeSortable($form);
 
-	$form.on('input change', '.hjp-pris', function () {
+	$form.on('input change', '.hjp-pris, .hjp-momsfri', function () {
 		updateRow($(this).closest('.hjp-row'));
 	});
 

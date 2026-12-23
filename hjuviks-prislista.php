@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Hjuviks Marina – Prislista
  * Description: Enkel prislista för båtplatser, sjöbodar, parkering och avgifter. Redigera under menyn "Prislista" och visa listan med kortkoden [hjuviks_prislista] (eller [hjuviks_prislista stil="flikar"]). [hjuviks_aktuellt] visar vad som gäller i hamnen just nu.
- * Version: 1.8.0
+ * Version: 1.9.0
  * Update URI: https://github.com/daystudioab/hjuviks-prislista
  * Author: Studio Day
  * Text Domain: hjuviks-prislista
@@ -32,7 +32,7 @@ if ( defined( 'STUDIODAY_GITHUB_TOKEN' ) && STUDIODAY_GITHUB_TOKEN ) {
 	$hjp_uppdaterare->setAuthentication( STUDIODAY_GITHUB_TOKEN );
 }
 
-define( 'HJP_VERSION', '1.8.0' );
+define( 'HJP_VERSION', '1.9.0' );
 define( 'HJP_OPTION', 'hjuviks_prislista' );
 define( 'HJP_URL', plugin_dir_url( __FILE__ ) );
 
@@ -132,15 +132,21 @@ function hjp_format_kr( $value ) {
 	return number_format( (float) $value, 0, ',', "\xC2\xA0" ) . "\xC2\xA0kr";
 }
 
+/** Priset inklusive moms. Rader märkta momsfria får inget pålägg. */
+function hjp_pris_inkl( $row, $moms ) {
+	return round( (float) $row['pris'] * ( empty( $row['momsfri'] ) ? 1 + $moms / 100 : 1 ) );
+}
+
 function hjp_render_row( $g, $r, $row, $moms ) {
 	$pris = isset( $row['pris'] ) ? $row['pris'] : '';
-	$inkl = ( '' === $pris ) ? '' : hjp_format_kr( round( (float) $pris * ( 1 + $moms / 100 ) ) );
+	$inkl = ( '' === $pris ) ? '' : hjp_format_kr( hjp_pris_inkl( $row, $moms ) );
 	?>
 	<tr class="hjp-row">
 		<td class="hjp-handle" title="Dra för att flytta"><span class="dashicons dashicons-menu"></span></td>
 		<td><input type="text" class="hjp-namn" name="grupper[<?php echo esc_attr( $g ); ?>][rader][<?php echo esc_attr( $r ); ?>][namn]" value="<?php echo esc_attr( isset( $row['namn'] ) ? $row['namn'] : '' ); ?>" placeholder="T.ex. Y-bom 2,0 m"></td>
 		<td><input type="text" class="hjp-period" name="grupper[<?php echo esc_attr( $g ); ?>][rader][<?php echo esc_attr( $r ); ?>][period]" value="<?php echo esc_attr( isset( $row['period'] ) ? $row['period'] : '' ); ?>" placeholder="T.ex. 1 april – 31 oktober"></td>
 		<td class="hjp-pris-cell"><input type="number" min="0" step="1" class="hjp-pris" name="grupper[<?php echo esc_attr( $g ); ?>][rader][<?php echo esc_attr( $r ); ?>][pris]" value="<?php echo esc_attr( $pris ); ?>"><span class="hjp-suffix">kr</span></td>
+		<td class="hjp-momsfri-cell"><label><input type="checkbox" class="hjp-momsfri" name="grupper[<?php echo esc_attr( $g ); ?>][rader][<?php echo esc_attr( $r ); ?>][momsfri]" value="1" <?php checked( ! empty( $row['momsfri'] ) ); ?>><span class="hjp-momsfri-text">Momsfri</span></label></td>
 		<td class="hjp-inkl"><?php echo esc_html( $inkl ); ?></td>
 		<td class="hjp-actions"><button type="button" class="button-link hjp-remove-row" aria-label="Ta bort raden"><span class="dashicons dashicons-trash"></span></button></td>
 	</tr>
@@ -162,6 +168,7 @@ function hjp_render_group( $g, $grupp, $moms ) {
 					<th>Benämning</th>
 					<th>Period</th>
 					<th>Pris exkl. moms</th>
+					<th>Momsfri</th>
 					<th>Inkl. moms</th>
 					<th></th>
 				</tr>
@@ -189,7 +196,7 @@ function hjp_render_admin() {
 	?>
 	<div class="wrap hjp-wrap">
 		<h1 class="hjp-title">Prislista</h1>
-		<p class="hjp-intro">Ändra priserna nedan och klicka på <strong>Spara prislistan</strong>. Ange priser exklusive moms – priset inklusive moms räknas ut automatiskt. Listan visas på webbplatsen där kortkoden <code>[hjuviks_prislista]</code> är placerad.</p>
+		<p class="hjp-intro">Ändra priserna nedan och klicka på <strong>Spara prislistan</strong>. Ange priser exklusive moms – priset inklusive moms räknas ut automatiskt. Kryssa i <strong>Momsfri</strong> för priser utan moms. Listan visas på webbplatsen där kortkoden <code>[hjuviks_prislista]</code> är placerad.</p>
 
 		<?php if ( isset( $_GET['hjp_saved'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification ?>
 			<div class="notice notice-success is-dismissible"><p>Prislistan är sparad och syns nu på webbplatsen.</p></div>
@@ -265,9 +272,10 @@ add_action( 'admin_post_hjp_save', function () {
 					}
 					$pris    = isset( $row['pris'] ) && '' !== $row['pris'] ? max( 0, round( (float) str_replace( array( ' ', ',' ), array( '', '.' ), $row['pris'] ) ) ) : '';
 					$rader[] = array(
-						'namn'   => $namn,
-						'period' => isset( $row['period'] ) ? sanitize_text_field( $row['period'] ) : '',
-						'pris'   => $pris,
+						'namn'    => $namn,
+						'period'  => isset( $row['period'] ) ? sanitize_text_field( $row['period'] ) : '',
+						'pris'    => $pris,
+						'momsfri' => empty( $row['momsfri'] ) ? 0 : 1,
 					);
 				}
 			}
@@ -357,6 +365,13 @@ add_shortcode( 'hjuviks_prislista', function ( $atts ) {
 
 	$grupper = hjp_filtrera_grupper( $grupper, $atts['grupp'] );
 
+	$har_momsfri = false;
+	foreach ( $grupper as $grupp ) {
+		foreach ( $grupp['rader'] as $row ) {
+			$har_momsfri = $har_momsfri || ! empty( $row['momsfri'] );
+		}
+	}
+
 	if ( 'flikar' === $atts['stil'] ) {
 		return hjp_render_flikar( $data, $grupper, $atts );
 	}
@@ -391,9 +406,9 @@ add_shortcode( 'hjuviks_prislista', function ( $atts ) {
 								<td class="hjp-period"><?php echo esc_html( $row['period'] ); ?></td>
 								<td class="hjp-pris">
 									<?php if ( '' !== $row['pris'] ) : ?>
-										<span class="hjp-inkl"><?php echo esc_html( hjp_format_kr( round( (float) $row['pris'] * ( 1 + $moms / 100 ) ) ) ); ?></span>
+										<span class="hjp-inkl"><?php echo esc_html( hjp_format_kr( hjp_pris_inkl( $row, $moms ) ) ); ?></span>
 										<?php if ( $exmoms ) : ?>
-											<span class="hjp-ex"><?php echo esc_html( hjp_format_kr( $row['pris'] ) ); ?> exkl. moms</span>
+											<span class="hjp-ex"><?php echo empty( $row['momsfri'] ) ? esc_html( hjp_format_kr( $row['pris'] ) ) . ' exkl. moms' : 'Momsfri'; ?></span>
 										<?php endif; ?>
 									<?php else : ?>
 										<span class="hjp-inkl">Pris på förfrågan</span>
@@ -411,7 +426,7 @@ add_shortcode( 'hjuviks_prislista', function ( $atts ) {
 		if ( 'nej' !== $atts['noter'] && $noter ) :
 			?>
 			<ul class="hjp-noter">
-				<li>Alla priser anges inklusive <?php echo esc_html( rtrim( rtrim( number_format( $moms, 2, ',', '' ), '0' ), ',' ) ); ?>&nbsp;% moms.</li>
+				<li>Alla priser anges inklusive <?php echo esc_html( rtrim( rtrim( number_format( $moms, 2, ',', '' ), '0' ), ',' ) ); ?>&nbsp;% moms<?php echo $har_momsfri ? ', utom de som är märkta momsfria' : ''; ?>.</li>
 				<?php foreach ( $noter as $not ) : ?>
 					<li><?php echo esc_html( $not ); ?></li>
 				<?php endforeach; ?>
@@ -481,11 +496,14 @@ function hjp_render_flikar( $data, $grupper, $atts ) {
 					<ul class="hjp-f-rader">
 						<?php foreach ( $grupp['rader'] as $row ) : ?>
 							<?php $har_pris = '' !== $row['pris']; ?>
+							<?php $momsfri = $har_pris && ! empty( $row['momsfri'] ); ?>
 							<li class="hjp-f-rad">
 								<span class="hjp-f-namn"><?php echo esc_html( $row['namn'] ); ?></span>
 								<span class="hjp-f-period"><?php echo esc_html( isset( $row['period'] ) ? $row['period'] : '' ); ?></span>
-								<span class="hjp-f-pris-inkl"><?php echo $har_pris ? esc_html( hjp_format_kr( round( (float) $row['pris'] * ( 1 + $moms / 100 ) ) ) ) : 'Pris på förfrågan'; ?><span class="hjp-f-sr"> inklusive moms</span></span>
-								<?php if ( $exmoms ) : ?>
+								<span class="hjp-f-pris-inkl"><?php echo $har_pris ? esc_html( hjp_format_kr( hjp_pris_inkl( $row, $moms ) ) ) : 'Pris på förfrågan'; ?><?php if ( ! $momsfri ) : ?><span class="hjp-f-sr"> inklusive moms</span><?php elseif ( ! $exmoms ) : ?><span class="hjp-f-sr"> momsfri</span><?php endif; ?></span>
+								<?php if ( $exmoms && $momsfri ) : ?>
+									<span class="hjp-f-pris-exkl">Momsfri</span>
+								<?php elseif ( $exmoms ) : ?>
 									<span class="hjp-f-pris-exkl"><?php echo $har_pris ? esc_html( hjp_format_kr( $row['pris'] ) ) : ''; ?><?php if ( $har_pris ) : ?><span class="hjp-f-sr"> exklusive moms</span><?php endif; ?></span>
 								<?php endif; ?>
 							</li>
@@ -503,9 +521,9 @@ function hjp_render_flikar( $data, $grupper, $atts ) {
 							</span>
 							<span class="hjp-f-pris">
 								<?php if ( '' !== $row['pris'] ) : ?>
-									<span class="hjp-f-inkl"><?php echo esc_html( hjp_format_kr( round( (float) $row['pris'] * ( 1 + $moms / 100 ) ) ) ); ?></span>
+									<span class="hjp-f-inkl"><?php echo esc_html( hjp_format_kr( hjp_pris_inkl( $row, $moms ) ) ); ?></span>
 									<?php if ( $exmoms ) : ?>
-										<span class="hjp-f-exkl"><?php echo esc_html( hjp_format_kr( $row['pris'] ) ); ?><span class="hjp-f-exkl-text"> exkl. moms</span></span>
+										<span class="hjp-f-exkl"><?php echo esc_html( hjp_format_kr( $row['pris'] ) ); ?><span class="hjp-f-exkl-text"><?php echo empty( $row['momsfri'] ) ? ' exkl. moms' : ' momsfri'; ?></span></span>
 									<?php endif; ?>
 								<?php else : ?>
 									<span class="hjp-f-inkl">Pris på förfrågan</span>

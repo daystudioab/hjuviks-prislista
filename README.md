@@ -19,6 +19,10 @@ WordPress-tillägg för hjuviksmarina.se. Byggt av Studio Day.
 
 Kortkoderna kan skrivas som vanlig text i en Elementor-widget.
 
+## Momsfria priser
+
+Kryssa i **Momsfri** på en rad i prislistan. Raden får inget momspålägg, och kolumnen Exkl. moms visar texten Momsfri i stället för ett pris.
+
 ## Publikt repo
 
 Repot är publikt, så sajten hämtar releaser utan nyckel. Om repot görs privat behöver `wp-config.php` en läsnyckel
